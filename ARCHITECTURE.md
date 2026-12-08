@@ -10,8 +10,9 @@
 
 ## 1. What this plugin is
 
-A [Pelican Panel](https://pelican.dev) **server-scoped** plugin (Laravel +
-[Filament v4](https://filamentphp.com) + Livewire 3). It adds a **Palworld
+A [Pelican Panel](https://pelican.dev) **server-scoped** plugin (Laravel 13 +
+[Filament v5](https://filamentphp.com) + Livewire 4, checked against panel
+`v1.0.0-rc.5`). It adds a **Palworld
 Settings** page to a Palworld server's sidebar that reads, parses, edits, and
 rewrites the single-line `OptionSettings=(...)` payload inside
 `Pal/Saved/Config/LinuxServer/PalWorldSettings.ini`, entirely through Pelican's
@@ -26,7 +27,7 @@ stays away from the values the Palworld egg owns (see §7).
 
 | Path | Responsibility |
 | --- | --- |
-| `plugin.json` | Pelican plugin manifest (id, namespace, entry class, panels). No `meta` block (hub-first, §3). No `composer.json` — Pelican autoloads from here. |
+| `plugin.json` | Pelican plugin manifest (id, namespace, entry class, panels, `api_version`, `update_url`). No `meta` block (hub-first, §3). No `composer.json` — Pelican autoloads from here. |
 | `src/PalworldSettingsEditorPlugin.php` | Filament `Plugin`: `register()` discovers pages, `boot()` merges config. |
 | `src/Filament/Server/Pages/PalworldSettingsPage.php` | The page. Everything user-facing lives here: state, form schema, header actions, save/backup/power logic, validation, redaction. ~1650 lines — the heart of the plugin. |
 | `src/Services/PalworldSettingsSchema.php` | Static knowledge: field definitions (label/type/bounds), groups, egg-managed key list, defaults, presets. |
@@ -56,8 +57,21 @@ still looks and morphs like a native one.
   with **already-set values winning** (so operator/env overrides are honoured).
   The plugin also passes inline defaults at every `config()` read, so it still
   works if the file is somehow absent.
+- **`api_version: 1`** declares the plugin API this plugin targets (the current
+  one). Without it the panel assumes 1 but shows a warning under the plugin's
+  status in **admin → plugins**. If a future panel bumps the plugin API, it marks
+  plugins that declare a newer version than it supports as incompatible instead
+  of loading them.
+- **`update_url`** points at the Hub's update feed
+  (`https://pelican.dev/plugins/palworld-settings-editor/update.json`), the same
+  pattern the official plugins use. That's what makes the panel show an
+  **Update** button (and `p:plugin:update` work) when a newer version is on the
+  Hub. With `null` there is no update checking at all.
+- **`panel_version` stays `null`.** A `^1.0.0` constraint would reject the
+  `1.0.0-rc.*` pre-releases (they sort below `1.0.0`), and the plugin has no hard
+  minimum beyond Filament v5.
 - **`plugin.json` must not contain a `meta` block.** The plugin is now published
-  hub-first (<https://hub.pelican.dev>), and the hub validator rejects `meta` —
+  hub-first (<https://pelican.dev/plugins>), and the hub validator rejects `meta` —
   it's a local-development-only field, and the hub's install flow handles enabling
   the plugin itself. Do not re-add it.
   - **Trade-off:** `meta.status: "enabled"` was what auto-enabled the plugin on a
@@ -77,8 +91,14 @@ Extends `Filament\Pages\Page`; uses `InteractsWithForms` + `InteractsWithFormAct
   `wire:key`, so the page still looks native (same header/action layout as
   Startup/Settings) and Livewire DOM morphing stays stable.
 - **Access:** `canAccess()` = `parent::canAccess()` **and** a tenant exists **and**
-  `PalworldServerDetector::isPalworldServer()` **and** the user has
-  `SubuserPermission::FileReadContent` on the server.
+  `PalworldServerDetector::isPalworldServer()` **and** the server is **not** in a
+  conflict state (`Server::isInConflictState()`: suspended, installing, restoring
+  a backup, transferring, or node under maintenance; the same gate as the panel's
+  `BlockAccessInConflict` trait on the File manager) **and** the user has
+  `SubuserPermission::FileReadContent` on the server. Filament re-runs
+  `canAccess()` on every Livewire request (`hydrateCanAuthorizeAccess`), so a
+  server that becomes suspended while the page is open gets a 403 on the next
+  action rather than a write.
 - **Navigation:** group `Palworld`, label `Palworld Settings`, slug
   `palworld-settings`, sort `30`, icon `heroicon-o-adjustments-horizontal`.
 
@@ -240,6 +260,7 @@ unresolvable state ⇒ locked. Status is cached per request.
 | Concern | Mechanism |
 | --- | --- |
 | Page visibility & read | `canAccess()` requires `FileReadContent` |
+| Suspended / installing / transferring server | `canAccess()` denies while `isInConflictState()` (fails closed if it throws) |
 | Read startup variables | `StartupRead` (secrets) |
 | Save / reset / preset / restore | `FileUpdate`, re-checked inside the action |
 | Delete backup | `FileDelete`, re-checked inside the action |
@@ -301,6 +322,14 @@ The payload is a single line: `OptionSettings=(Key=Value,Key2=Value2,...)`.
   other modal must never cause a write.** The blade file has the full rationale.
 - **`#[Locked]` ≠ not-dehydrated.** It blocks client *writes*, not serialization
   to the browser. Redact secrets regardless (§6).
+- **Public methods are callable from the browser.** Since Filament 5.12, Filament
+  blocks browser calls only to methods marked `#[Unexposed]` or that return a
+  Filament component. Every other `public` method on the page (`writeSettings`,
+  `restoreBackup`, `sendPowerAction`, …) can be called directly with
+  `$wire.call()`, skipping the action's `authorize()` and confirmation. That's
+  why each one re-checks its own permission and state (§9). Keep helpers that
+  don't need to be public `protected`/`private`. `getFormSchema()` is
+  `protected` for this reason.
 - **`missing` status is not safe.** Don't "simplify" `statusIsOffline()` to
   `ContainerStatus::isOffline()`.
 - **Daemon `getDirectory` entries** use a `file` boolean to distinguish files from
@@ -346,7 +375,9 @@ The payload is a single line: `OptionSettings=(Key=Value,Key2=Value2,...)`.
 
 ## 13. Reference
 
-- Pelican Panel: <https://pelican.dev> · Filament v4: <https://filamentphp.com>
+- Pelican Panel: <https://pelican.dev> · Filament v5: <https://filamentphp.com>
+- Plugin docs (manifest fields, `api_version`, update feed): <https://pelican.dev/docs/panel/advanced/plugins>
+- Hub listing: <https://pelican.dev/plugins/palworld-settings-editor>
 - Palworld egg: <https://github.com/pelican-eggs/games-steamcmd/tree/main/palworld>
 - Config parser: <https://github.com/pelican-eggs/Palworld-Config-Parser-Tool>
 - User manual: [README.md](README.md)

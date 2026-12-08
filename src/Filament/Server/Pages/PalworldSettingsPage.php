@@ -143,7 +143,31 @@ class PalworldSettingsPage extends Page
         return parent::canAccess()
             && $server !== null
             && PalworldServerDetector::isPalworldServer($server)
+            && ! self::isInConflictState($server)
             && (bool) user()?->can(SubuserPermission::FileReadContent, $server);
+    }
+
+    /**
+     * Mirror the panel's native BlockAccessInConflict gate (used by the File manager and
+     * the other server pages): no access while the server is suspended, installing,
+     * restoring a backup, being transferred, or its node is under maintenance. Filament
+     * re-runs canAccess() on every Livewire request, so this also stops in-flight saves
+     * if the server enters one of those states while the page is open.
+     */
+    private static function isInConflictState(mixed $server): bool
+    {
+        if (! is_object($server) || ! method_exists($server, 'isInConflictState')) {
+            return false;
+        }
+
+        try {
+            return (bool) $server->isInConflictState();
+        } catch (Throwable $throwable) {
+            report($throwable);
+
+            // Fail closed, like the rest of the page's safety checks.
+            return true;
+        }
     }
 
     public static function getNavigationLabel(): string
@@ -229,9 +253,12 @@ class PalworldSettingsPage extends Page
     }
 
     /**
+     * Protected, like Filament's own declaration: Filament 5.12+ lets the browser call any
+     * public Livewire method that isn't marked #[Unexposed], and this only builds the form.
+     *
      * @return Component[]
      */
-    public function getFormSchema(): array
+    protected function getFormSchema(): array
     {
         $schema = [
             $this->buildStatusSection(),
