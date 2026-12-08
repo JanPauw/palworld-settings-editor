@@ -2,16 +2,17 @@
     "id": "palworld-settings-editor",
     "name": "Palworld Settings Editor",
     "author": "Jan Pauw",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Safely edit Palworld gameplay settings from Pelican Panel.",
     "category": "plugin",
     "url": "https://github.com/JanPauw/palworld-settings-editor",
-    "update_url": null,
+    "update_url": "https://pelican.dev/plugins/palworld-settings-editor/update.json",
     "namespace": "JanPauw\\PalworldSettingsEditor",
     "class": "PalworldSettingsEditorPlugin",
     "panels": [
         "server"
     ],
     "panel_version": null,
+    "api_version": 1,
     "composer_packages": null
 }
