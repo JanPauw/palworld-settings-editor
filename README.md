@@ -65,8 +65,9 @@ out of their way and only touches what's safe to change.
 
 ## Requirements
 
-- A working **Pelican Panel** install with a Palworld server using the Palworld
-  egg.
+- A working **Pelican Panel** install (Filament v5 builds, i.e. `v1.0.0-beta35`
+  or newer; checked against `v1.0.0-rc.5`) with a Palworld server using the
+  Palworld egg.
 - Access to the Pelican **admin plugin UI** (or the panel's `plugins` directory)
   to install the plugin.
 - The server must have been started at least once so Palworld can generate
@@ -80,7 +81,7 @@ and go to **Palworld → Palworld Settings**.
 
 **From the Pelican Hub (one-click)**
 
-Open [Palworld Settings Editor on the Hub](https://hub.pelican.dev/plugins/palworld-settings-editor),
+Open [Palworld Settings Editor on the Hub](https://pelican.dev/plugins/palworld-settings-editor),
 select your connected panel, and click **Install**.
 
 **From the admin UI (upload a zip)**
@@ -107,6 +108,17 @@ select your connected panel, and click **Install**.
 > `root`, so the plugin's files stay writable by the panel — e.g.
 > `sudo -u www-data php artisan p:plugin:install palworld-settings-editor`. This CLI
 > method is also a reliable fallback if a Hub or admin-UI install fails.
+
+## Updating
+
+From version 1.2.0 the plugin checks the Hub for updates. When a newer version
+is published, **admin → plugins** shows an **Update** button for it. You can
+also run `php artisan p:plugin:update` and pick it from the list.
+
+Versions before 1.2.0 have no update URL, so the panel never reports updates for
+them. Update those once by hand, using any install method above. On panel
+`v1.0.0-rc.1` and newer, re-importing the zip over the existing copy keeps the
+plugin's installed/enabled state.
 
 ## Usage
 
@@ -155,8 +167,11 @@ Developer diagnostics are hidden by default. To surface the debug section, set:
 
 - Edit egg/startup-managed values (server name, passwords, RCON, IP/port).
 - Edit arbitrary host paths outside Pelican's server file abstractions.
-- Enable editing while the server is running, starting, stopping, suspended, or
-  in an unconfirmed state.
+- Enable editing while the server is running, starting, stopping, or in an
+  unconfirmed state.
+- Open at all while the server is suspended, installing, restoring a backup, being
+  transferred, or its node is in maintenance. The panel's own File manager is
+  hidden in those states too.
 
 ## Compatibility with the Palworld egg
 
@@ -186,6 +201,10 @@ The page only shows on Palworld servers. It detects Palworld from the egg's tags
 name, startup command (which contains `PalServer` / `PalworldServerConfigParser`),
 and Docker image. If it's missing on a genuine Palworld server, the egg may be
 packaged unusually — confirm the server uses the Palworld egg.
+
+The page is also hidden while the server is suspended, still installing, restoring
+a backup, being transferred, or while its node is in maintenance. That matches the
+panel's own File manager. It comes back once the server leaves that state.
 </details>
 
 <details>
